@@ -26,3 +26,12 @@
 -callback is_auto_increment(DB :: sql_bridge:db(),
                             Table :: sql_bridge:table(),
                             Field :: sql_bridge:field()) -> boolean().
+
+-callback table_fields(DB :: sql_bridge:db(),
+                       Table :: sql_bridge:table()) -> [sql_bridge:field()].
+
+-callback field_exists(DB :: sql_bridge:db(),
+                       Table :: sql_bridge:table(),
+                       Field :: sql_bridge:field()) -> boolean().
+
+-optional_callbacks([table_fields/2, field_exists/3]).

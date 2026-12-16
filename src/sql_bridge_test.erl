@@ -21,6 +21,7 @@
 
 -define(MYSQL_HOST, os:getenv("MYSQLHOST", "localhost")).
 -define(PG_HOST, os:getenv("PGHOST", "localhost")).
+-define(SQLITE_DIR, os:getenv("SQLITE_DIR", "test/sqlite")).
 
 mysql_otp_test_() ->
     {setup,
@@ -54,6 +55,20 @@ epgsql_test_() ->
      fun trans_tests/1
     }.
 
+sqlite_test_() ->
+    {setup,
+     fun() -> gen_setup(sql_bridge_sqlite, postgres, "localhost", 0) end,
+     fun sqlite_cleanup/1,
+     fun main_tests/1
+    }.
+
+sqlite_trans_test_() ->
+    {setup,
+     fun() -> gen_setup(sql_bridge_sqlite, mysql, "localhost", 0) end,
+     fun sqlite_cleanup/1,
+     fun sqlite_trans_tests/1
+    }.
+
 
 gen_setup(Adapter, ReplacementType, Host, Port) ->
     error_logger:info_msg("Starting Adapter: ~p~n",[Adapter]),
@@ -66,10 +81,12 @@ gen_setup(Adapter, ReplacementType, Host, Port) ->
     application:set_env(sql_bridge, lookup, sql_bridge_test),
     application:set_env(sql_bridge, replacement_token_style, ReplacementType),
     application:set_env(sql_bridge, stringify_binaries, true),
+    application:set_env(sql_bridge, sqlite_dir, ?SQLITE_DIR),
     sql_bridge:start(),
     case Adapter of
         sql_bridge_epgsql -> set_feature(uuid, true);
-        sql_bridge_mysql_otp -> check_mysql_feature(uuid)
+        sql_bridge_mysql_otp -> check_mysql_feature(uuid);
+        sql_bridge_sqlite -> set_feature(uuid, true)
     end,
     ?DB:q("delete from fruit").
 
@@ -114,6 +131,66 @@ mysql_otp_cleanup(_) ->
     application:stop(mysql),
     application:stop(sql_bridge),
     ok.
+
+sqlite_cleanup(_) ->
+    application:stop(sql_bridge),
+    application:stop(esqlite),
+    ok.
+
+sqlite_trans_tests(_) ->
+    {inorder, [
+        ?_test(sqlite_trans_commit()),
+        ?_test(sqlite_trans_rollback()),
+        ?_test(sqlite_manual_transaction()),
+        ?_test(sqlite_manual_rollback())
+    ]}.
+
+sqlite_trans_commit() ->
+    ?DB:q("delete from fruit"),
+    Fruitid = ?DB:trans(fun() ->
+        Id = ?DB:pl(fruit, [{fruit, <<"commitberry">>}, {quantity, 42}]),
+        true = ?DB:exists(fruit, Id),
+        Id
+    end),
+    ?assert(is_integer(Fruitid)),
+    ?assert(?DB:exists(fruit, Fruitid)),
+    ?assertEqual(1, ?DB:fffr("select count(*) from fruit")).
+
+sqlite_trans_rollback() ->
+    ?DB:q("delete from fruit"),
+    Self = self(),
+    Res = ?DB:trans(fun() ->
+        Id = ?DB:pl(fruit, [{fruit, <<"rollbackberry">>}, {quantity, 43}]),
+        true = ?DB:exists(fruit, Id),
+        Self ! {inserted, Id},
+        erlang:error(intentional_rollback)
+    end),
+    Fruitid = receive
+        {inserted, Id} -> Id
+    after 1000 ->
+        error(no_inserted_message)
+    end,
+    ?assertMatch({error, _}, Res),
+    ?assertNot(?DB:exists(fruit, Fruitid)),
+    ?assertEqual(0, ?DB:fffr("select count(*) from fruit")).
+
+sqlite_manual_transaction() ->
+    ?DB:q("delete from fruit"),
+    ok = ?DB:start_trans(),
+    Fruitid = ?DB:pl(fruit, [{fruit, <<"manualberry">>}, {quantity, 44}]),
+    true = ?DB:exists(fruit, Fruitid),
+    ok = ?DB:commit(),
+    ?assert(?DB:exists(fruit, Fruitid)),
+    ?assertEqual(1, ?DB:fffr("select count(*) from fruit")).
+
+sqlite_manual_rollback() ->
+    ?DB:q("delete from fruit"),
+    ok = ?DB:start_trans(),
+    Fruitid = ?DB:pl(fruit, [{fruit, <<"manualrollbackberry">>}, {quantity, 45}]),
+    true = ?DB:exists(fruit, Fruitid),
+    ok = ?DB:rollback(),
+    ?assertNot(?DB:exists(fruit, Fruitid)),
+    ?assertEqual(0, ?DB:fffr("select count(*) from fruit")).
 
 trans_tests(_) ->
     LookupPid = erlang:spawn(fun lookup_loop/0),
@@ -257,6 +334,8 @@ main_tests(_) ->
      ?_assertEqual(not_found, ?DB:dfr("select * from fruit")),
 
      ?_assertMatch([fruitid, fruit, description, quantity, picture, some_float], ?DB:table_fields(fruit)),
+     ?_assert(?DB:field_exists(fruit, description)),
+     ?_assertNot(?DB:field_exists(fruit, missing_field)),
      ?_assert(is_nonzero_integer(?DB:qi(["insert into fruit(fruit, quantity, some_float) values(", ?P1, ",", ?P2, ",", ?P3,")"], ["apple", 5, 10.1]))),
      ?_assertEqual(undefined, ?DB:fffr("select description from fruit where fruit='apple'")),
      ?_assertEqual(5, ?DB:fffr(["select quantity from fruit where fruit=",?P1 ], [apple])),
@@ -311,7 +390,14 @@ main_tests(_) ->
      ?_assertEqual("2016-12-31 23:00:00", test_datetime("2016-12-31 23:00:00")),
      ?_assertEqual(fruitid, ?DB:primary_key(fruit)),
      ?_assert(?DB:is_auto_increment(fruit, fruitid)),
-     ?_assertNot(?DB:is_auto_increment(fruit, fruit)),
+     ?_assertNot(?DB:is_auto_increment(fruit,quantity)),
+     ?_assertNot(?DB:is_auto_increment(other_int, id)),
+     ?_assertNot(?DB:is_auto_increment(other_string, id)),
+     ?_assertMatch({integer, _}, ?DB:field_type(fruit, fruitid)),
+     ?_assertEqual({text, 50}, ?DB:field_type(fruit, fruit)),
+     ?_assertEqual({text, 50}, ?DB:field_type(fruit, description)),
+     ?_assertEqual(undefined, ?DB:field_type(fruit, some_float)),
+     ?_assert(maybe_test(fun get_feature_uuid/0, fun() -> {uuid, undefined} =:= ?DB:field_type(other, u) end)),
      ?_assert(test_key_variety(other_auto, fun is_nonzero_integer/1)),
      ?_assert(test_key_variety(other_int, fun is_nonzero_integer/1)),
      ?_assert(test_key_variety(other_string, fun is_string/1)),

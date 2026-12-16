@@ -1,5 +1,11 @@
 # SQL Bridge Changelog
 
+## 0.8.0 (in progress)
+
+- Added a SQLite adapter (`sql_bridge_sqlite`) using
+  [esqlite](https://github.com/mmzeeman/esqlite).
+- Fixed tests for machines that have MariaDB installed but no MySQL binary.
+
 ## 0.7.1 (2026-07-24)
 
 - Update docs to use the newer `-doc` spec

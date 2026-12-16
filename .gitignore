@@ -9,3 +9,4 @@ _build
 rebar3
 rebar3.mk
 doc/
+test/sqlite/*.sqlite3

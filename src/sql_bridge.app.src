@@ -16,7 +16,8 @@
             epgsql,
             b64fast,
             poolboy,
-            epgsql_decimal
+            epgsql_decimal,
+            esqlite
         ]},
         {env, []},
         {mod, {sql_bridge_app, []}}

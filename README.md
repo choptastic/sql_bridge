@@ -8,11 +8,11 @@ An Erlang SQL Abstraction layer for interfacing with SQL databases.
 
     * MySQL
     * PostgreSQL
+    * SQLite
 
 ### Planned for support
 
-    * Microsoft SQL Server
-    * SQLite
+    * Microsoft SQL Server (maybe)
 
 ## What it does
 
@@ -78,6 +78,16 @@ driver upon which it depends)
   Erlang PostgreSQL driver (also uses poolboy).
 - `sql_bridge_mysql_otp` - [mysql-otp](http://github.com/mysql-otp/mysql-otp) -
   A New MySQL driver (also uses poolboy).
+- `sql_bridge_sqlite` - [esqlite](http://github.com/mmzeeman/esqlite) -
+  The Erlang SQLite NIF driver (also uses poolboy).
+
+For the SQLite adapter, sql_bridge will connect to the SQLite database located
+in the `sqlite_dir` application variable (the default is `.`).  The filename
+will be the  database name (from the `lookup` config variable above). The
+`.sqlite3` extension will be added unless the results of `lookup` already end
+in `.db`, `.sqlite`, or `.sqlite3`. The `sqlite_busy_timeout` application
+variable sets the per-connection busy timeout in milliseconds (default `5000`).
+The `host`, `port`, `user`, and `pass` settings are ignored.
 
 ### Sample Config
 
@@ -95,6 +105,7 @@ but here are the configuration settings currently available:
         %% There are three adapters that can be used:
         %%  + sql_bridge_epgsql: PostgreSQL adapter using epgsql
         %%  + sql_bridge_mysql_otp: MySQL adapter using mysql-otp
+        %%  + sql_bridge_sqlite: SQLite adapter using esqlite
         {adapter, sql_bridge_mysql_otp},
 
         %% connection parameters (self explanitory, I hope)
@@ -134,7 +145,7 @@ but here are the configuration settings currently available:
         %% to true:
         {stringify_binaries, false},
 
-        %% Viable option are '$' (epgSQL Style) asnd '?' (mysql_otp style)
+        %% Viable option are '$' (epgSQL Style) and '?' (mysql_otp style)
         {replacement_token_style, '$'},
 
         %% Which module and function will be the fallback key generation
@@ -147,9 +158,9 @@ but here are the configuration settings currently available:
 The most complicated us the `lookup` application variable. Lookup can be one of
 three different kinds of values:
 
-- Atom: That's the database every request will use.
-- {Module, Function}: Call Module:Function() to determine which database to
-  connect to.
+- **Atom**: If the value is an atom, then that atom will be the literal the database every request will use.
+- **`{Module, Function}`**: If the value is a 2-tuple, then SQL Bridge will Call `Module:Function()` to determine which database to
+  connect to. The return value of `Module:Function()` is expected to be an atom.
 
 ## API
 
@@ -408,13 +419,14 @@ For backwards compatibility, the following functions are kept as aliases of the 
 
 - `db:pl` = `db:save`
 - `db:plu` = `db:update`
-- `db:pli`= `db:insert`
+- `db:pli` = `db:insert`
 
 ###### Working with Records
 
-SQL_Bridge can work with records, however, since records are done at compile
-time, there are some additional steps that must be performed by you in order to
-accomplish this. The simplest is to use the `save_record()` functions:
+SQL_Bridge can work with records, however, since records are converted to
+tuples at compile time (up until OTP 29), there are some additional steps that
+must be performed by you in order to accomplish this. The simplest is to use
+the `save_record()` functions:
 
 - `db:save_record(Table, KeyField, Record, FieldList)`: In order to call this
   effectively, you must pass the return value of the built-in compile function
@@ -425,6 +437,9 @@ accomplish this. The simplest is to use the `save_record()` functions:
 
 - `db:save_record(Table, Record, FieldList`: Like `db:save/2`, this will
   automatically determine the KeyField as `list_to_atom(atom_to_list(Table) ++ "id")`.
+
+**Note:** The record system above does not yet work with native records, which
+were introduced in OTP 29.
 
 ###### Using a Record Handler
 
@@ -569,7 +584,6 @@ See [CHANGELOG.md](https://github.com/choptastic/sql_bridge/blob/master/CHANGELO
 - Add determination method for which database server to call for which purposes
   (for example, updates to a master server, but queries to a slave server).
 - Maybe Experiment with [record-based querys](https://github.com/choptastic/sql_bridge/issues/1)
-- Add SQLLite Support
 
 ## About
 

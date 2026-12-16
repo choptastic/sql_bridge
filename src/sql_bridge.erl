@@ -548,13 +548,22 @@ table_fields(Table) when is_atom(Table) ->
     table_fields(atom_to_list(Table));
 table_fields(Table0) ->
     {DB, Table} = table_and_db(Table0),
-    [T1, T2] = sql_bridge_utils:create_placeholders(2),
-    DBCol = ?ADAPTER:schema_db_column(),
-    SQL = [<<"select column_name
-             from information_schema.columns
-             where ">>,DBCol,<<"=">>,T1,<<" and table_name=">>,T2,
-             <<" order by ordinal_position">>],
-    [sql_bridge_utils:to_atom(F) || F <- ffl(SQL, [DB, Table])].
+    case adapter_exported(table_fields, 2) of
+        true ->
+            ?ADAPTER:table_fields(DB, Table);
+        false ->
+            [T1, T2] = sql_bridge_utils:create_placeholders(2),
+            DBCol = ?ADAPTER:schema_db_column(),
+            SQL = [<<"select column_name
+                     from information_schema.columns
+                     where ">>,DBCol,<<"=">>,T1,<<" and table_name=">>,T2,
+                     <<" order by ordinal_position">>],
+            [sql_bridge_utils:to_atom(F) || F <- ffl(SQL, [DB, Table])]
+    end.
+
+adapter_exported(Fun, Arity) ->
+    _ = code:ensure_loaded(?ADAPTER),
+    erlang:function_exported(?ADAPTER, Fun, Arity).
 
 table_and_db(Table) when is_atom(Table) ->
     table_and_db(atom_to_list(Table));
@@ -588,12 +597,17 @@ is_auto_increment(Table0, Field) ->
 
 field_exists(Table0, Field) ->
     {DB, Table} = table_and_db(Table0),
-    [T1, T2, T3] = sql_bridge_utils:create_placeholders(3),
-    DBCol = ?ADAPTER:schema_db_column(),
-    SQL = [<<"select column_name
-             from information_schema.columns
-             where ">>,DBCol,<<"=">>,T1,<<" and table_name=">>,T2,<<" and column_name=">>,T3],
-    qexists(SQL, [DB, Table, Field]).
+    case adapter_exported(field_exists, 3) of
+        true ->
+            ?ADAPTER:field_exists(DB, Table, Field);
+        false ->
+            [T1, T2, T3] = sql_bridge_utils:create_placeholders(3),
+            DBCol = ?ADAPTER:schema_db_column(),
+            SQL = [<<"select column_name
+                     from information_schema.columns
+                     where ">>,DBCol,<<"=">>,T1,<<" and table_name=">>,T2,<<" and column_name=">>,T3],
+            qexists(SQL, [DB, Table, Field])
+    end.
 
 
 -spec field_type(table(), field()) -> field_type().

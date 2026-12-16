@@ -292,12 +292,17 @@ field_type(DB, Table, Field) ->
                          Type=="bpchar";
                          Type=="bytea";
                          Type=="text" ->
-            {text, Len};
+            {text, normalize_text_length(Len)};
         {Type, _} when Type=="int2";
                        Type=="int4";
                        Type=="int8" ->
             AType = list_to_atom(Type),
             {integer, sql_bridge_utils:int_ranges(AType)};
         {Type, _} when Type=="uuid" ->
-            {uuid, undefined}
+            {uuid, undefined};
+        _ ->
+            undefined
     end.
+
+normalize_text_length(Len) when is_integer(Len) -> Len;
+normalize_text_length(_) -> 50.
