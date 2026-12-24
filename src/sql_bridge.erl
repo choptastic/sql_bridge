@@ -144,11 +144,12 @@ db(DB) ->
 -spec start() -> ok.
 start() ->
     {ok, _} = application:ensure_all_started(sql_bridge),
+    build_stringify(),
+    build_alias(),
+    %% This line is for uuid generation (if you're using the auto-generation)
+    quickrand:seed(),
+    ok = ?ADAPTER:start(),
     ok.
-
-
-start_adapter() ->
-    ok = ?ADAPTER:start().
 
 build_stringify() ->
     ok = sql_bridge_alias:build_stringify(?STRINGIFY).

@@ -2,9 +2,6 @@
 
 ## 0.8.0 (in progress)
 
-- Move some of the stuff from `sql_bridge:start()` to `sql_bridge_app:start()`
-  so that we can just rely on `application:start(sql_bridge)` rather than having
-  to call `sql_bridge:start()`
 - Added a SQLite adapter (`sql_bridge_sqlite`) using
   [esqlite](https://github.com/mmzeeman/esqlite).
 - Fixed tests for machines that have MariaDB installed but no MySQL binary.
