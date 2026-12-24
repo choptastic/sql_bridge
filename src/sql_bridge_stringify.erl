@@ -17,4 +17,7 @@ maybe_string(null) -> undefined;
 maybe_string(B) -> B.
 
 rebuild() ->
-    sql_bridge:build_stringify().
+    case whereis(user) of
+        undefined -> ok;
+        _ -> sql_bridge:build_stringify() %% This is to prevent a hang in embedded releases
+    end.
